@@ -80,13 +80,20 @@ function tampil(){
   $('isi').textContent=teks;
 }
 addEventListener('hashchange',tampil);
+if('speechSynthesis'in window)speechSynthesis.getVoices();
 
 $('play').onclick=()=>{
   if(!('speechSynthesis'in window)){alert('Browser ini tidak mendukung suara. Buka di Chrome atau Safari.');return}
   speechSynthesis.cancel();
   const u=new SpeechSynthesisUtterance(teks.replace(/(\d)\s*mg\b/gi,'$1 miligram').replace(/(\d)\s*ml\b/gi,'$1 mililiter'));
-  u.lang='id-ID';u.rate=.85;
-  speechSynthesis.speak(u);
+  // Utamakan suara Indonesia yang paling alami di perangkat ini
+  const skor=v=>(/natural|neural/i.test(v.name)?4:0)+(/online|google|enhanced|premium/i.test(v.name+v.voiceURI)?2:0);
+  const suara=speechSynthesis.getVoices().filter(v=>/^(id|in)([-_]|$)/i.test(v.lang)).sort((x,y)=>skor(y)-skor(x))[0];
+  u.text.split(/\.\n/).forEach(kalimat=>{
+    const k=new SpeechSynthesisUtterance(kalimat+'.');
+    k.lang='id-ID';k.rate=.95;if(suara)k.voice=suara;
+    speechSynthesis.speak(k);
+  });
 };
 $('stop').onclick=()=>speechSynthesis.cancel();
 
