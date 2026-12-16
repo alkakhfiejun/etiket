@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Etiket Bersuara</title>
+<style>
+:root{--bg:#eef4f3;--card:#fff;--ink:#12302e;--line:#9bb8b4;--act:#0b6e66;--onact:#fff;--warn:#8a4b00;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1c1b;--card:#172927;--ink:#e6f2f0;--line:#416360;--act:#6fd3c6;--onact:#06211e;--warn:#ffc46b;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1rem}
+section{background:var(--card);border:2px solid var(--line);border-radius:10px;padding:1rem;margin-bottom:1rem}
+label{display:block;margin-top:.7rem}
+input,textarea,button{font:inherit;box-sizing:border-box}
+input:not([type=checkbox]),textarea{width:100%;padding:.55rem;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+button{width:100%;margin-top:.8rem;padding:.8rem;border:0;border-radius:8px;background:var(--act);color:var(--onact);font-weight:700}
+button:disabled{opacity:.45}
+img{max-width:100%}
+.warn{color:var(--warn)}
+#qr{display:block;margin:auto;background:#fff}
+#play{font-size:1.5rem;padding:1.6rem}
+#isi{white-space:pre-line;font-size:1.25rem}
+[hidden]{display:none!important}
+@media print{body *{visibility:hidden}#qr,#cap{visibility:visible}#qr{position:absolute;top:0;left:0;width:4cm}#cap{position:absolute;top:4cm;left:0;color:#000;font-size:10pt}}
+</style>
+</head>
+<body>
+<main>
+<div id="buat">
+<h1>Etiket Bersuara</h1>
+<section>
+<label for="foto">Foto etiket obat</label>
+<input type="file" id="foto" accept="image/*">
+<img id="pratinjau" alt="Foto etiket" hidden>
+<p id="status" role="status"></p>
+</section>
+<section>
+<p class="warn">Hasil baca foto bisa salah. Cocokkan setiap huruf dan angka dengan etiket asli.</p>
+<label>Nama pasien (opsional)<input id="pasien" maxlength="40"></label>
+<label>Nama obat dan kekuatan<input id="obat" maxlength="80"></label>
+<label>Aturan pakai<textarea id="aturan" rows="3" maxlength="200"></textarea></label>
+<label>Catatan (mis. habiskan, kocok dulu)<input id="catatan" maxlength="150"></label>
+<label>Alamat online aplikasi ini<input id="alamat" type="url" placeholder="https://namaanda.github.io/etiket/"></label>
+<label><input type="checkbox" id="cek"> Sudah saya cocokkan dengan etiket asli</label>
+<button id="jadi" disabled>Buat QR code</button>
+</section>
+<section id="hasil" hidden>
+<img id="qr" alt="QR code resep">
+<p id="cap"></p>
+<button id="cetak">Cetak QR</button>
+<button id="coba">Coba halaman suara</button>
+</section>
+</div>
+<div id="dengar" hidden>
+<h1>Aturan pakai obat</h1>
+<button id="play">🔊 Putar suara</button>
+<button id="stop">Berhenti</button>
+<section id="isi"></section>
+<p>Jika ragu, tanyakan kepada apoteker.</p>
+</div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const F=['pasien','obat','aturan','catatan'];
+const enc=o=>btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const dec=s=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))));
+let teks='';
+
+function tampil(){
+  const h=location.hash.slice(1);
+  $('buat').hidden=!!h; $('dengar').hidden=!h;
+  if(!h)return;
+  try{
+    const d=dec(h);
+    teks=[d[0]&&'Pasien: '+d[0],'Obat: '+d[1],'Aturan pakai: '+d[2],d[3]&&'Catatan: '+d[3]].filter(Boolean).join('.\n');
+    $('play').disabled=false;
+  }catch(e){teks='QR code rusak atau tidak lengkap. Scan ulang.';$('play').disabled=true}
+  $('isi').textContent=teks;
+}
+addEventListener('hashchange',tampil);
+
+$('play').onclick=()=>{
+  if(!('speechSynthesis'in window)){alert('Browser ini tidak mendukung suara. Buka di Chrome atau Safari.');return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(teks.replace(/(\d)\s*mg\b/gi,'$1 miligram').replace(/(\d)\s*ml\b/gi,'$1 mililiter'));
+  u.lang='id-ID';u.rate=.85;
+  speechSynthesis.speak(u);
+};
+$('stop').onclick=()=>speechSynthesis.cancel();
+
+// Singkatan umum pada resep. Hasilnya tetap harus dicek manusia.
+function urai(s){
+  return s.replace(/(\d)\s*(?:dd|x)\s*(\d+(?:\/\d+)?)/gi,'$1 kali sehari $2')
+    .replace(/\ba\.?\s?c\b\.?/gi,'sebelum makan')
+    .replace(/\bp\.?\s?c\b\.?/gi,'sesudah makan')
+    .replace(/\bd\.?\s?c\b\.?/gi,'saat makan')
+    .replace(/\bp\.?r\.?n\b\.?/gi,'bila perlu');
+}
+
+// Perkecil dan jadikan PNG abu-abu agar OCR lebih andal
+async function siapkan(f){
+  const img=new Image();img.src=URL.createObjectURL(f);
+  try{await img.decode()}catch(e){throw new Error('Format foto tidak didukung (misalnya HEIC). Pakai JPG atau PNG.')}
+  const k=Math.min(1,1800/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+  const x=c.getContext('2d');x.filter='grayscale(1) contrast(1.3)';x.drawImage(img,0,0,c.width,c.height);
+  return c;
+}
+
+$('foto').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  $('pratinjau').src=URL.createObjectURL(f);$('pratinjau').hidden=false;
+  F.forEach(i=>$(i).value='');kunci();
+  $('status').textContent='Membaca foto…';
+  try{
+    if(!window.Tesseract)throw new Error('Pustaka OCR tidak termuat. Cek internet atau pemblokir iklan.');
+    const gambar=await siapkan(f);
+    const w=await Tesseract.createWorker('ind',1,{logger:m=>{$('status').textContent=m.status+' '+Math.round((m.progress||0)*100)+'%'}});
+    const {data}=await w.recognize(gambar);
+    await w.terminate();
+    const baris=data.text.split('\n').map(x=>x.trim()).filter(x=>x.length>2);
+    const aturan=baris.filter(x=>/sehari|\d\s*(x|dd)\s*\d|makan|tablet|kapsul|sendok|tetes|oles/i.test(x));
+    const obat=baris.find(x=>/\d\s*(mg|ml|mcg|gr?)\b|tablet|kapsul|sirup|salep/i.test(x)&&!aturan.includes(x));
+    $('obat').value=obat||'';
+    $('aturan').value=urai(aturan.join(', '));
+    $('status').textContent='Teks terbaca:\n'+data.text;
+    $('status').style.whiteSpace='pre-line';
+  }catch(err){$('status').textContent='Foto gagal dibaca: '+(err&&err.message||err)+'. Anda tetap bisa mengetik manual di bawah.'}
+};
+
+function kunci(){$('cek').checked=false;$('jadi').disabled=true;$('hasil').hidden=true}
+[...F,'alamat'].forEach(i=>$(i).addEventListener('input',kunci));
+$('cek').onchange=()=>{$('jadi').disabled=!$('cek').checked;$('hasil').hidden=true};
+
+let tautan='';
+$('jadi').onclick=()=>{
+  const a=$('alamat').value.trim().split('#')[0];
+  if(!$('obat').value.trim()||!$('aturan').value.trim()){alert('Isi nama obat dan aturan pakai.');return}
+  if(!/^https?:\/\//.test(a)){alert('Isi alamat online aplikasi (diawali https://). Tanpa itu HP tidak bisa membuka QR.');return}
+  tautan=a+'#'+enc(F.map(i=>$(i).value.trim()));
+  const q=qrcode(0,'M');q.addData(tautan);q.make();
+  $('qr').src=q.createDataURL(5,20);
+  $('cap').textContent=$('obat').value+' — scan untuk mendengar aturan pakai';
+  $('hasil').hidden=false;
+};
+$('cetak').onclick=()=>print();
+$('coba').onclick=()=>{location.hash=tautan.split('#')[1]};
+
+if(location.protocol.startsWith('http'))$('alamat').value=location.href.split('#')[0];
+tampil();
+</script>
+</body>
+</html>
